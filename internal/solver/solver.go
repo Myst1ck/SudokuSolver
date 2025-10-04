@@ -1,6 +1,7 @@
 package solver
 
 import (
+	"context"
 	"sudoku-solver/internal/possibilities"
 	"sudoku-solver/internal/shared"
 	"sync"
@@ -44,6 +45,9 @@ func solveCell(Board *shared.Board, cellLocation *shared.Point, isSingleSolution
 		return &[]*shared.Board{}
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	var results []*shared.Board
 	dataChannel := make(chan *[]*shared.Board)
 	var wg sync.WaitGroup
@@ -55,12 +59,17 @@ func solveCell(Board *shared.Board, cellLocation *shared.Point, isSingleSolution
 
 		for val := range dataChannel {
 			if len(*val) > 0 {
+				if isSingleSolution {
+					results = *val
+					cancel()
+					return
+				}
+
 				results = append(results, *val...)
 			}
 		}
 	}()
 
-	wg.Add(1)
 	resultsWaitGroup.Add(len(possibleValues))
 	for _, value := range possibleValues {
 		newBoard := *Board
@@ -69,19 +78,33 @@ func solveCell(Board *shared.Board, cellLocation *shared.Point, isSingleSolution
 		go func() {
 			defer resultsWaitGroup.Done()
 
+			if ctx.Err() != nil {
+				return
+			}
+
 			result := iterateNext(&newBoard, &shared.Point{
 				X: cellLocation.X + 1,
 				Y: cellLocation.Y,
 			}, isSingleSolution)
 
-			dataChannel <- result
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				dataChannel <- result
+			}
 		}()
 	}
 
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
+
 		resultsWaitGroup.Wait()
-		close(dataChannel)
-		wg.Done()
+
+		if ctx.Err() == nil {
+			close(dataChannel)
+		}
 	}()
 
 	wg.Wait()
