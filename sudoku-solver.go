@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	var board *shared.Board = (*shared.Board)(&data.SUDOKU_EXAMPLE_MULTIPLE_RESULTS)
+	var board *shared.Board = (*shared.Board)(&data.SUDOKU_EXAMPLE)
 	var config solver.SolverConfig = solver.SolverConfig{
 		SingleSolution: false,
 	}

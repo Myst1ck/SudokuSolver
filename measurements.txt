@@ -3,3 +3,5 @@ one result - 0.00114
 multiple results - 0.00408
 
 AFTER ASYNC:
+one result - 0.000716
+multiple results - 0.00168

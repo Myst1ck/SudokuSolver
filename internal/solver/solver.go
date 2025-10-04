@@ -3,6 +3,7 @@ package solver
 import (
 	"sudoku-solver/internal/possibilities"
 	"sudoku-solver/internal/shared"
+	"sync"
 )
 
 func Solve(Board *shared.Board, config SolverConfig) *[]*(shared.Board) {
@@ -44,22 +45,46 @@ func solveCell(Board *shared.Board, cellLocation *shared.Point, isSingleSolution
 	}
 
 	var results []*shared.Board
+	dataChannel := make(chan *[]*shared.Board)
+	var wg sync.WaitGroup
+	var resultsWaitGroup sync.WaitGroup
 
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		for val := range dataChannel {
+			if len(*val) > 0 {
+				results = append(results, *val...)
+			}
+		}
+	}()
+
+	wg.Add(1)
+	resultsWaitGroup.Add(len(possibleValues))
 	for _, value := range possibleValues {
 		newBoard := *Board
 		newBoard[cellLocation.Y][cellLocation.X] = value
 
-		valueResults := iterateNext(&newBoard, &shared.Point{
-			X: cellLocation.X + 1,
-			Y: cellLocation.Y,
-		}, isSingleSolution)
+		go func() {
+			defer resultsWaitGroup.Done()
 
-		if isSingleSolution && len(*valueResults) > 0 {
-			return valueResults
-		}
+			result := iterateNext(&newBoard, &shared.Point{
+				X: cellLocation.X + 1,
+				Y: cellLocation.Y,
+			}, isSingleSolution)
 
-		results = append(results, *valueResults...)
+			dataChannel <- result
+		}()
 	}
+
+	go func() {
+		resultsWaitGroup.Wait()
+		close(dataChannel)
+		wg.Done()
+	}()
+
+	wg.Wait()
 
 	return &results
 }
